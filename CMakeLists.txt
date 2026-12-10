@@ -102,6 +102,7 @@ function(add_saver_executable target source)
             "-sMIN_WEBGL_VERSION=2"
             "-sMAX_WEBGL_VERSION=2"
             "-sFORCE_FILESYSTEM=1"
+            "-sEXPORTED_RUNTIME_METHODS=ccall"
             "--preload-file=${CMAKE_CURRENT_SOURCE_DIR}/FragmentShader.glsl@/FragmentShader.glsl"
         )
     endif()
@@ -111,6 +112,27 @@ if(EMSCRIPTEN)
     add_saver_executable(ShaderSaver mainSDL.cpp)
 else()
     add_saver_executable(ShaderSaver main.cpp)
+endif()
+
+if(EMSCRIPTEN)
+    set(SHADERSAVER_SVELTE_ASSETS_DIR
+        "${CMAKE_CURRENT_SOURCE_DIR}/../FenixWeb/svelte/shadersavers-web/public")
+    add_custom_command(TARGET ShaderSaver POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${SHADERSAVER_SVELTE_ASSETS_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE_DIR:ShaderSaver>/ShaderSaver.js"
+            "${SHADERSAVER_SVELTE_ASSETS_DIR}/ShaderSaver.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE_DIR:ShaderSaver>/ShaderSaver.wasm"
+            "${SHADERSAVER_SVELTE_ASSETS_DIR}/ShaderSaver.wasm"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE_DIR:ShaderSaver>/ShaderSaver.data"
+            "${SHADERSAVER_SVELTE_ASSETS_DIR}/ShaderSaver.data"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/FragmentShader.glsl"
+            "${SHADERSAVER_SVELTE_ASSETS_DIR}/FragmentShader.glsl"
+        COMMENT "Staging ShaderSaver runtime assets for the Svelte app"
+    )
 endif()
 
 if(EMSCRIPTEN AND CMAKE_BUILD_TYPE STREQUAL "Release")
@@ -129,6 +151,9 @@ if(EMSCRIPTEN AND CMAKE_BUILD_TYPE STREQUAL "Release")
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE_DIR:ShaderSaver>/ShaderSaver.data"
             "${SHADERSAVER_PAGES_DIR}/ShaderSaver.data"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/FragmentShader.glsl"
+            "${SHADERSAVER_PAGES_DIR}/FragmentShader.glsl"
         COMMENT "Publishing ShaderSaver build artifacts to ${SHADERSAVER_PAGES_DIR} (Release only)"
     )
 endif()

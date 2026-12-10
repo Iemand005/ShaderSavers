@@ -60,6 +60,7 @@ protected:
 	int width = 0, height = 0;
 	double startX = 0.0, startY = 0.0;
 	bool fullscreened = false;
+	bool stopped = false;
 	std::string fragmentPath = "FragmentShader.glsl";
 	std::filesystem::file_time_type lastWrite;
 
@@ -75,9 +76,42 @@ protected:
 	virtual void DrawFrame() { glDrawArrays(GL_TRIANGLES, 0, 3); }
 	virtual void Cleanup() {}
 
+	void Shutdown() {
+		if (stopped) return;
+		stopped = true;
+#ifdef __EMSCRIPTEN__
+		emscripten_cancel_main_loop();
+#endif
+		if (vao) glDeleteVertexArrays(1, &vao);
+		Cleanup();
+		if (window) window->Destroy();
+	}
+
 	static std::filesystem::file_time_type GetFileTime(const char* path) {
 		std::error_code ec;
 		return std::filesystem::last_write_time(path, ec);
+	}
+
+	bool InstallFragmentShader(std::string fragmentSource) {
+#ifdef __EMSCRIPTEN__
+		const std::string desktopVersion = "#version 330 core";
+		const auto versionPosition = fragmentSource.find(desktopVersion);
+		if (versionPosition != std::string::npos) {
+			fragmentSource.replace(versionPosition, desktopVersion.size(),
+				"#version 300 es\nprecision highp float;");
+		}
+#endif
+		fe::Shader fragment(GL_FRAGMENT_SHADER);
+		if (!fragment.LoadText(std::move(fragmentSource))) return false;
+		auto nextShader = std::make_unique<fe::ShaderProgram>(
+			fe::Shader::Vertex(kVertexShader), std::move(fragment));
+		if (!nextShader->IsLinked()) return false;
+
+		shader = std::move(nextShader);
+		resolutionLocation = glGetUniformLocation(shader->getId(), "resolution");
+		shader->Use();
+		device->SetInt("prevFrame", 0);
+		return true;
 	}
 
 	void Reload() {
@@ -90,16 +124,7 @@ protected:
 			}
 			std::string fragmentSource((std::istreambuf_iterator<char>(file)),
 				std::istreambuf_iterator<char>());
-			const std::string desktopVersion = "#version 330 core";
-			const auto versionPosition = fragmentSource.find(desktopVersion);
-			if (versionPosition != std::string::npos) {
-				fragmentSource.replace(versionPosition, desktopVersion.size(),
-					"#version 300 es\nprecision highp float;");
-			}
-			fe::Shader fragment(GL_FRAGMENT_SHADER);
-			if (!fragment.LoadText(fragmentSource)) return;
-			shader = std::make_unique<fe::ShaderProgram>(
-				fe::Shader::Vertex(kVertexShader), std::move(fragment));
+			InstallFragmentShader(std::move(fragmentSource));
 #else
 			shader = std::make_unique<fe::ShaderProgram>(
 				fe::Shader::Vertex(kVertexShader), fe::Shader::Fragment(fragmentPath));
@@ -169,10 +194,7 @@ public:
 		emscripten_set_main_loop_arg([](void* data) {
 			auto* saver = static_cast<ShaderSaverCore*>(data);
 			if (saver->window->shouldClose()) {
-				emscripten_cancel_main_loop();
-				glDeleteVertexArrays(1, &saver->vao);
-				saver->Cleanup();
-				saver->window->Destroy();
+				saver->Shutdown();
 				return;
 			}
 			saver->PollInput();
@@ -186,10 +208,15 @@ public:
 			RenderFrame();
 		}
 
-		glDeleteVertexArrays(1, &vao);
-		Cleanup();
-		window->Destroy();
+		Shutdown();
 #endif
+	}
+
+	void Stop() { Shutdown(); }
+
+	bool SetFragmentShader(const std::string& fragmentSource) {
+		if (stopped) return false;
+		return InstallFragmentShader(fragmentSource);
 	}
 };
 

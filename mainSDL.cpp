@@ -130,8 +130,26 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR lpCmdLine, int) {
 	return 0;
 }
 #else
+#ifdef __EMSCRIPTEN__
+namespace {
+ShaderSaverSDL* activeShaderSaver = nullptr;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int ShaderSaverSetFragmentShader(const char* source) {
+	if (!activeShaderSaver || !source) return 0;
+	return activeShaderSaver->SetFragmentShader(source) ? 1 : 0;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void ShaderSaverStop() {
+	if (activeShaderSaver) activeShaderSaver->Stop();
+}
+#endif
+
 int main() {
-	ShaderSaverSDL game;
+	static ShaderSaverSDL game;
+#ifdef __EMSCRIPTEN__
+	activeShaderSaver = &game;
+#endif
 	game.Run();
 	return 0;
 }
