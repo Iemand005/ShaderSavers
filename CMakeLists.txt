@@ -113,6 +113,26 @@ else()
     add_saver_executable(ShaderSaver main.cpp)
 endif()
 
+if(EMSCRIPTEN AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(SHADERSAVER_PAGES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../FenixWeb/docs/ShaderSaver")
+    add_custom_command(TARGET ShaderSaver POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${SHADERSAVER_PAGES_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE_DIR:ShaderSaver>/ShaderSaver.html"
+            "${SHADERSAVER_PAGES_DIR}/index.html"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE_DIR:ShaderSaver>/ShaderSaver.js"
+            "${SHADERSAVER_PAGES_DIR}/ShaderSaver.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE_DIR:ShaderSaver>/ShaderSaver.wasm"
+            "${SHADERSAVER_PAGES_DIR}/ShaderSaver.wasm"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE_DIR:ShaderSaver>/ShaderSaver.data"
+            "${SHADERSAVER_PAGES_DIR}/ShaderSaver.data"
+        COMMENT "Publishing ShaderSaver build artifacts to ${SHADERSAVER_PAGES_DIR} (Release only)"
+    )
+endif()
+
 if(SHADERSAVER_BUILD_SDL AND NOT EMSCRIPTEN)
     add_saver_executable(ShaderSaverSDL mainSDL.cpp)
 endif()

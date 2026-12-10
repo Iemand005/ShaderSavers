@@ -2,6 +2,8 @@
 
 Desktop builds use GLFW. Emscripten builds use SDL3's browser window backend and
 WebGL 2, producing a `ShaderSaver.html` page and its companion assets.
+Release builds also publish those assets to `FenixWeb/docs/ShaderSaver`, with
+the generated HTML copied as `index.html`.
 
 With the Emscripten SDK active, configure and build the web target from the
 repository root:
