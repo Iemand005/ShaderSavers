@@ -105,6 +105,9 @@ function(add_saver_executable target source)
             "-sEXPORTED_RUNTIME_METHODS=ccall"
             "--preload-file=${CMAKE_CURRENT_SOURCE_DIR}/FragmentShaderES.glsl@/FragmentShaderES.glsl"
         )
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/FragmentShaderES.glsl"
+        )
     endif()
 endfunction()
 
