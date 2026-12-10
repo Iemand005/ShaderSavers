@@ -145,6 +145,9 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ShaderSaverStop() {
 #endif
 
 int main() {
+#ifdef __EMSCRIPTEN__
+	SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
+#endif
 	static ShaderSaverSDL game;
 #ifdef __EMSCRIPTEN__
 	activeShaderSaver = &game;
