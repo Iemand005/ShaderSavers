@@ -1,12 +1,14 @@
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #ifndef NOMINMAX
 #define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 
 #include "ShaderSaver.hpp"
 #include <window/SDLWindow.hpp>
 
-#include <windows.h>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -85,6 +87,7 @@ public:
 	}
 };
 
+#ifdef _WIN32
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR lpCmdLine, int) {
 	ScreenSaverMode mode = ScreenSaverMode::Window;
 	HWND previewHwnd = nullptr;
@@ -126,3 +129,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR lpCmdLine, int) {
 
 	return 0;
 }
+#else
+int main() {
+	ShaderSaverSDL game;
+	game.Run();
+	return 0;
+}
+#endif

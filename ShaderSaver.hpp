@@ -5,37 +5,58 @@
 #endif
 
 #include <window/IWindow.hpp>
+#ifdef __EMSCRIPTEN__
+#include <GLES3/gl3.h>
+#else
 #ifndef GLFW_INCLUDE_NONE
 #define GLFW_INCLUDE_NONE
 #endif
 #include <window/GLFW3Window.hpp>
+#include <glad/glad.h>
+#endif
 #include <Graphics/IRenderDevice.hpp>
 #include <Graphics/OpenGLRenderDevice.hpp>
 #include <ShaderProgram.hpp>
 #include <ScreenSaverMode.hpp>
-#include <glad/glad.h>
 
 #include <cmath>
 #include <filesystem>
 #include <functional>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 class ShaderSaverCore {
 protected:
+#ifdef __EMSCRIPTEN__
+	static constexpr const char* kVertexShader = R"(
+		#version 300 es
+		precision highp float;
+		void main() {
+			vec2 v[3] = vec2[3](vec2(-1, -1), vec2(3, -1), vec2(-1, 3));
+			gl_Position = vec4(v[gl_VertexID], 0, 1);
+		})";
+#else
 	static constexpr const char* kVertexShader = R"(
 		#version 330 core
 		void main() {
 			vec2 v[3] = vec2[3](vec2(-1, -1), vec2(3, -1), vec2(-1, 3));
 			gl_Position = vec4(v[gl_VertexID], 0, 1);
 		})";
+#endif
 
 	std::unique_ptr<fe::IWindow> ownedWindow;
 	std::unique_ptr<fe::IRenderDevice> device;
 	std::unique_ptr<fe::ShaderProgram> shader;
 	fe::IWindow* window = nullptr;
 	GLuint vao = 0;
+	GLint resolutionLocation = -1;
 	int width = 0, height = 0;
 	double startX = 0.0, startY = 0.0;
 	bool fullscreened = false;
@@ -61,9 +82,30 @@ protected:
 
 	void Reload() {
 		try {
+#ifdef __EMSCRIPTEN__
+			std::ifstream file(fragmentPath);
+			if (!file) {
+				std::cerr << "Failed to open fragment shader: " << fragmentPath << std::endl;
+				return;
+			}
+			std::string fragmentSource((std::istreambuf_iterator<char>(file)),
+				std::istreambuf_iterator<char>());
+			const std::string desktopVersion = "#version 330 core";
+			const auto versionPosition = fragmentSource.find(desktopVersion);
+			if (versionPosition != std::string::npos) {
+				fragmentSource.replace(versionPosition, desktopVersion.size(),
+					"#version 300 es\nprecision highp float;");
+			}
+			fe::Shader fragment(GL_FRAGMENT_SHADER);
+			if (!fragment.LoadText(fragmentSource)) return;
+			shader = std::make_unique<fe::ShaderProgram>(
+				fe::Shader::Vertex(kVertexShader), std::move(fragment));
+#else
 			shader = std::make_unique<fe::ShaderProgram>(
 				fe::Shader::Vertex(kVertexShader), fe::Shader::Fragment(fragmentPath));
+#endif
 			if (!shader->IsLinked()) return;
+			resolutionLocation = glGetUniformLocation(shader->getId(), "resolution");
 			shader->Use();
 			device->SetInt("prevFrame", 0);
 		} catch (...) {
@@ -89,6 +131,8 @@ protected:
 		if (!shader || !shader->IsLinked()) return;
 
 		shader->Use();
+		if (resolutionLocation >= 0)
+			glUniform2f(resolutionLocation, static_cast<float>(width), static_cast<float>(height));
 		device->SetFloat("time", static_cast<float>(window->GetTime()));
 		device->SetInt("prevFrame", 0);
 		device->SetClearColor(0.01f, 0.0f, 0.03f, 1.0f);
@@ -121,6 +165,21 @@ public:
 
 		InstallLiveResize([this]() { RenderFrame(); });
 
+#ifdef __EMSCRIPTEN__
+		emscripten_set_main_loop_arg([](void* data) {
+			auto* saver = static_cast<ShaderSaverCore*>(data);
+			if (saver->window->shouldClose()) {
+				emscripten_cancel_main_loop();
+				glDeleteVertexArrays(1, &saver->vao);
+				saver->Cleanup();
+				saver->window->Destroy();
+				return;
+			}
+			saver->PollInput();
+			saver->HotReload();
+			saver->RenderFrame();
+		}, this, 0, 1);
+#else
 		while (!window->shouldClose()) {
 			PollInput();
 			if (mode != ScreenSaverMode::Fullscreen) HotReload();
@@ -130,9 +189,11 @@ public:
 		glDeleteVertexArrays(1, &vao);
 		Cleanup();
 		window->Destroy();
+#endif
 	}
 };
 
+#ifndef __EMSCRIPTEN__
 class ShaderSaver : public ShaderSaverCore {
 private:
 	fe::GLFW3Window* glfwWindow = nullptr;
@@ -188,3 +249,4 @@ public:
 		AttachWindow(std::move(created));
 	}
 };
+#endif

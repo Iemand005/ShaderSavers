@@ -5,8 +5,8 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# ShaderSaver is deliberately OpenGL + GLFW only. These are normal (non-cache)
-# variables so the meta build's sibling projects keep their own backend choices.
+# Keep these normal (non-cache) variables so sibling projects retain their
+# backend choices. Web builds use SDL3; native builds use GLFW by default.
 set(FE_EXCLUDE_GLFW OFF)
 set(FE_EXCLUDE_VULKAN ON)
 set(FE_EXCLUDE_OPENXR ON)
@@ -18,25 +18,33 @@ option(SHADERSAVER_BUILD_PINGPONG "Build the optional ping-pong variant" OFF)
 
 set(ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../FenixEngine")
 
-if(NOT TARGET glfw)
+if(NOT TARGET Engine)
     if(NOT EXISTS "${ENGINE_DIR}/CMakeLists.txt")
         message(FATAL_ERROR "FenixEngine not found at ${ENGINE_DIR}")
     endif()
     add_subdirectory("${ENGINE_DIR}" FenixEngine)
 endif()
 
-# Only the objects this app touches: GLFW window, GL device and their GL
-# resource helpers. No Renderer.lib, Vulkan, ImGui, physics, audio or XR.
+# Only compile the window and GL resources this app needs.
+if(EMSCRIPTEN)
+    set(SHADERSAVER_WINDOW_SOURCE ${ENGINE_DIR}/src/window/SDLWindow.cpp)
+else()
+    set(SHADERSAVER_WINDOW_SOURCE ${ENGINE_DIR}/src/window/GLFW3Window.cpp)
+endif()
+
 add_library(ShaderSaverGL OBJECT
-    ${ENGINE_DIR}/src/window/GLFW3Window.cpp
-    ${ENGINE_DIR}/src/glad/glad.c
+    ${SHADERSAVER_WINDOW_SOURCE}
     ${ENGINE_DIR}/src/Graphics/OpenGLRenderDevice.cpp
     ${ENGINE_DIR}/src/Graphics/OpenGLGPUBuffers.cpp
     ${ENGINE_DIR}/src/Graphics/OpenGLGPUTexture.cpp
     ${ENGINE_DIR}/src/ImageLoader.cpp
 )
 
-if(SHADERSAVER_BUILD_SDL)
+if(NOT EMSCRIPTEN)
+    target_sources(ShaderSaverGL PRIVATE ${ENGINE_DIR}/src/glad/glad.c)
+endif()
+
+if(SHADERSAVER_BUILD_SDL AND NOT EMSCRIPTEN)
     target_sources(ShaderSaverGL PRIVATE ${ENGINE_DIR}/src/window/SDLWindow.cpp)
 endif()
 
@@ -46,10 +54,14 @@ target_include_directories(ShaderSaverGL PUBLIC
     ${ENGINE_DIR}/external/glm
 )
 
-target_compile_definitions(ShaderSaverGL PUBLIC GLFW_INCLUDE_NONE)
-target_link_libraries(ShaderSaverGL PUBLIC glfw)
+if(EMSCRIPTEN)
+    target_link_libraries(ShaderSaverGL PUBLIC SDL3::SDL3)
+else()
+    target_compile_definitions(ShaderSaverGL PUBLIC GLFW_INCLUDE_NONE)
+    target_link_libraries(ShaderSaverGL PUBLIC glfw)
+endif()
 
-if(SHADERSAVER_BUILD_SDL)
+if(SHADERSAVER_BUILD_SDL AND NOT EMSCRIPTEN)
     target_link_libraries(ShaderSaverGL PUBLIC SDL3::SDL3)
 endif()
 
@@ -57,7 +69,7 @@ if(WIN32)
     target_link_libraries(ShaderSaverGL PUBLIC opengl32 gdi32 user32 shell32)
 elseif(APPLE)
     target_link_libraries(ShaderSaverGL PUBLIC "-framework OpenGL")
-else()
+elseif(NOT EMSCRIPTEN)
     find_package(OpenGL REQUIRED)
     find_package(X11 REQUIRED)
     target_link_libraries(ShaderSaverGL PUBLIC OpenGL::GL X11::X11)
@@ -73,30 +85,35 @@ function(add_saver_executable target source)
     add_executable(${target} WIN32 ${source})
     target_link_libraries(${target} PRIVATE ShaderSaverGL)
     set_property(TARGET ${target} PROPERTY VS_DEBUGGER_WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-    add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${SHADER_FILES} $<TARGET_FILE_DIR:${target}>
-    )
+    if(NOT EMSCRIPTEN)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${SHADER_FILES} $<TARGET_FILE_DIR:${target}>
+        )
+    endif()
     if(MSVC)
         target_link_options(${target} PRIVATE $<$<CONFIG:Debug>:/DEBUG>)
     endif()
     if(EMSCRIPTEN)
         set_target_properties(${target} PROPERTIES SUFFIX ".html")
         target_link_options(${target} PRIVATE
-            "-s USE_WEBGL2=1"
-            "-s FULL_ES3=1"
-            "-sGL_ENABLE_GET_PROC_ADDRESS=1"
-            "-s ALLOW_MEMORY_GROWTH=1"
-            "-s MIN_WEBGL_VERSION=2"
-            "-s MAX_WEBGL_VERSION=2"
+            "-sUSE_WEBGL2=1"
+            "-sFULL_ES3=1"
+            "-sALLOW_MEMORY_GROWTH=1"
+            "-sMIN_WEBGL_VERSION=2"
+            "-sMAX_WEBGL_VERSION=2"
             "-sFORCE_FILESYSTEM=1"
-            "--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/FragmentShader.glsl"
+            "--preload-file=${CMAKE_CURRENT_SOURCE_DIR}/FragmentShader.glsl@/FragmentShader.glsl"
         )
     endif()
 endfunction()
 
-add_saver_executable(ShaderSaver main.cpp)
+if(EMSCRIPTEN)
+    add_saver_executable(ShaderSaver mainSDL.cpp)
+else()
+    add_saver_executable(ShaderSaver main.cpp)
+endif()
 
-if(SHADERSAVER_BUILD_SDL)
+if(SHADERSAVER_BUILD_SDL AND NOT EMSCRIPTEN)
     add_saver_executable(ShaderSaverSDL mainSDL.cpp)
 endif()
 
