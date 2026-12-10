@@ -33,9 +33,8 @@ protected:
 					break;
 				case SDL_EVENT_WINDOW_RESIZED:
 				case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: {
-					int w = 0, h = 0;
-					SDL_GetWindowSize(sdlWindow->GetWindow(), &w, &h);
-					Resize(w, h);
+					const auto size = window->GetFramebufferSize();
+					Resize(size.width, size.height);
 					break;
 				}
 				default:

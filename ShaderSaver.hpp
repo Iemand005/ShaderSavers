@@ -35,16 +35,14 @@
 class ShaderSaverCore {
 protected:
 #ifdef __EMSCRIPTEN__
-	static constexpr const char* kVertexShader = R"(
-		#version 300 es
+	static constexpr const char* kVertexShader = R"(#version 300 es
 		precision highp float;
 		void main() {
 			vec2 v[3] = vec2[3](vec2(-1, -1), vec2(3, -1), vec2(-1, 3));
 			gl_Position = vec4(v[gl_VertexID], 0, 1);
 		})";
 #else
-	static constexpr const char* kVertexShader = R"(
-		#version 330 core
+	static constexpr const char* kVertexShader = R"(#version 330 core
 		void main() {
 			vec2 v[3] = vec2[3](vec2(-1, -1), vec2(3, -1), vec2(-1, 3));
 			gl_Position = vec4(v[gl_VertexID], 0, 1);
@@ -61,7 +59,11 @@ protected:
 	double startX = 0.0, startY = 0.0;
 	bool fullscreened = false;
 	bool stopped = false;
+#ifdef __EMSCRIPTEN__
+	std::string fragmentPath = "FragmentShaderES.glsl";
+#else
 	std::string fragmentPath = "FragmentShader.glsl";
+#endif
 	std::filesystem::file_time_type lastWrite;
 
 	void AttachWindow(std::unique_ptr<fe::IWindow> newWindow) {
