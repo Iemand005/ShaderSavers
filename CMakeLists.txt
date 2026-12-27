@@ -34,10 +34,6 @@ endif()
 
 add_library(ShaderSaverGL OBJECT
     ${SHADERSAVER_WINDOW_SOURCE}
-    ${ENGINE_DIR}/src/Graphics/OpenGLRenderDevice.cpp
-    ${ENGINE_DIR}/src/Graphics/OpenGLGPUBuffers.cpp
-    ${ENGINE_DIR}/src/Graphics/OpenGLGPUTexture.cpp
-    ${ENGINE_DIR}/src/ImageLoader.cpp
 )
 
 if(NOT EMSCRIPTEN)
